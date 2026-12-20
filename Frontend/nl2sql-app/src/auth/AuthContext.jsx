@@ -24,7 +24,12 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: JSON.stringify(payload),
     }, false);
-    const data = await response.json().catch(() => ({}));
+    const contentType = response.headers.get('content-type') || '';
+    const data = contentType.includes('application/json')
+      ? await response.json().catch(() => ({}))
+      : { message: response.status === 405
+          ? 'The API URL is pointing to the frontend service. Set VITE_API_BASE_URL to the backend service URL and redeploy.'
+          : `The API returned an unexpected ${response.status} response.` };
     if (!response.ok) throw new Error(data.message || 'Authentication failed');
     setAccessToken(data.accessToken);
     setUser(data.user);
