@@ -1,10 +1,33 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ClipboardCopy, Check, PlayCircle, Link, Database, XCircle, CheckCircle } from 'lucide-react'
+import { apiFetch } from '../api/client'
+import ERDiagram from './ERDiagram'
+import ResultVisualization from './AdvancedResultVisualization'
+
+const schemaToDiagram = (schema) => ({
+  entities: (schema?.tables || []).map((table) => ({
+    name: table.name,
+    attributes: (table.columns || []).map((column) => ({
+      name: column.name,
+      type: column.dataType,
+      primaryKey: column.primaryKey,
+      foreignKey: false,
+    })),
+  })),
+  relationships: (schema?.tables || []).flatMap((table) => (table.relationships || []).map((relationship) => ({
+    from: table.name,
+    to: relationship.referencedTable,
+    type: `${relationship.column} → ${relationship.referencedColumn}`,
+  }))),
+})
+
+const dialectFor = (dbType) => dbType === 'POSTGRESQL' ? 'POSTGRES' : dbType === 'SQLITE' ? 'SQLITE' : 'MYSQL'
 
 export default function LocalDb() {
   const [stage, setStage] = useState('connect')
   const [dbForm, setDbForm] = useState({
+    dbType: 'MYSQL',
     host: 'localhost',
     port: '3306',
     database: '',
@@ -18,6 +41,10 @@ export default function LocalDb() {
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState(null)
   const [selectedType, setSelectedType] = useState('select') // ✅ query type
+  const [connectionId, setConnectionId] = useState(null)
+  const [schema, setSchema] = useState(null)
+  const [connections, setConnections] = useState([])
+  const [editingId, setEditingId] = useState(null)
 
   const showToast = (type, message) => {
     setToast({ type, message })
@@ -26,23 +53,67 @@ export default function LocalDb() {
 
   const onChange = (e) => setDbForm({ ...dbForm, [e.target.name]: e.target.value })
 
+  const loadConnections = async () => {
+    const res = await apiFetch('/api/connections')
+    if (res.ok) setConnections(await res.json())
+  }
+
+  useEffect(() => { loadConnections().catch(() => {}) }, [])
+
+  const switchConnection = async (connection) => {
+    setDbForm({ dbType: connection.dbType, host: connection.host, port: connection.port, database: connection.database, username: connection.username, password: '' })
+    setConnectionId(connection.id)
+    setEditingId(null)
+    const res = await apiFetch(`/api/connections/${connection.id}/schema`)
+    if (res.ok) setSchema(await res.json())
+    setStage('query')
+  }
+
+  const editConnection = (connection) => {
+    setDbForm({ dbType: connection.dbType, host: connection.host, port: connection.port, database: connection.database, username: connection.username, password: '' })
+    setConnectionId(connection.id)
+    setEditingId(connection.id)
+    setStage('connect')
+  }
+
+  const deleteConnection = async (id) => {
+    const res = await apiFetch(`/api/connections/${id}`, { method: 'DELETE' })
+    if (res.ok) {
+      setConnections((items) => items.filter((item) => item.id !== id))
+      if (connectionId === id) { setConnectionId(null); setSchema(null); setStage('connect') }
+      showToast('success', 'Connection deleted.')
+    } else showToast('error', 'Unable to delete connection.')
+  }
+
   const connectDb = async () => {
-    if (!dbForm.database.trim() || !dbForm.username.trim()) {
+    if (!dbForm.database.trim() || (dbForm.dbType !== 'MONGODB' && !dbForm.username.trim())) {
       showToast('error', 'Please fill all required fields.')
       return
     }
 
     setLoading(true)
     try {
-      const res = await fetch('http://localhost:8080/api/connect', {
+      const connectionRequest = { name: dbForm.database, ...dbForm }
+      const res = await apiFetch('/api/connections/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dbType: 'mysql', ...dbForm })
+        body: JSON.stringify(connectionRequest)
       })
       const data = await res.json()
       if (data.success) {
+        const saveRes = await apiFetch(editingId ? `/api/connections/${editingId}` : '/api/connections', {
+          method: editingId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(connectionRequest)
+        })
+        const saved = await saveRes.json()
+        setConnectionId(saved.id)
+        setEditingId(null)
+        await loadConnections()
+        const schemaRes = await apiFetch(`/api/connections/${saved.id}/schema`)
+        if (schemaRes.ok) setSchema(await schemaRes.json())
         setStage('query')
-        showToast('success', 'Database connected successfully!')
+        showToast('success', 'Database connected and schema loaded!')
       } else {
         showToast('error', `Connection failed: ${data.message}`)
       }
@@ -60,12 +131,14 @@ export default function LocalDb() {
     setLoading(true)
     try {
       // Translate request
-      const translateRes = await fetch('http://localhost:8080/api/translate', {
+      const translateRes = await apiFetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: nlQuery,
-          dialect: 'MYSQL',
+          connectionId,
+          naturalLanguagePrompt: nlQuery,
+          dialect: dialectFor(dbForm.dbType),
           queryType: selectedType,
           ...dbForm
         })
@@ -82,11 +155,13 @@ export default function LocalDb() {
       setSql(sqlQuery)
 
       // ✅ FIXED: include queryType in execute call
-      const execRes = await fetch('http://localhost:8080/api/execute', {
+      const execRes = await apiFetch('/api/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...dbForm,
+          connectionId,
+          naturalLanguagePrompt: nlQuery,
           sql: sqlQuery,
           queryType: selectedType
         })
@@ -147,6 +222,25 @@ export default function LocalDb() {
           </div>
         )}
 
+        {connections.length > 0 && (
+          <div className="fixed right-4 top-24 z-40 w-72 glass rounded-2xl border border-white/30 shadow-glass p-4">
+            <h3 className="font-semibold text-slate-700 dark:text-slate-200 mb-2">Saved connections</h3>
+            <div className="space-y-2 max-h-64 overflow-auto">
+              {connections.map((connection) => (
+                <div key={connection.id} className="rounded-xl bg-white/40 dark:bg-slate-900/40 p-2">
+                  <button onClick={() => switchConnection(connection)} className="w-full text-left text-sm font-medium text-indigo-600">
+                    {connection.name} <span className="text-xs opacity-70">({connection.dbType})</span>
+                  </button>
+                  <div className="mt-1 flex gap-2 text-xs">
+                    <button onClick={() => editConnection(connection)} className="text-slate-600 dark:text-slate-300">Edit</button>
+                    <button onClick={() => deleteConnection(connection.id)} className="text-red-500">Delete</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* CONNECT STAGE */}
         {stage === 'connect' && (
           <motion.div
@@ -156,10 +250,21 @@ export default function LocalDb() {
             className="glass w-full max-w-md rounded-3xl border border-white/30 shadow-glass p-8"
           >
             <h2 className="text-2xl font-bold mb-6 text-slate-700 dark:text-slate-200 flex items-center gap-2 justify-center">
-              <Database className="h-6 w-6 text-indigo-500" /> Connect to MySQL
+              <Database className="h-6 w-6 text-indigo-500" /> Connect to a database
             </h2>
 
             <div className="grid grid-cols-1 gap-3">
+              <select
+                name="dbType"
+                value={dbForm.dbType}
+                onChange={onChange}
+                className="rounded-2xl border border-slate-200/60 dark:border-slate-700/60 bg-white/70 dark:bg-slate-900/50 p-3 outline-none focus:ring-2 focus:ring-indigo-400"
+              >
+                <option value="MYSQL">MySQL</option>
+                <option value="POSTGRESQL">PostgreSQL</option>
+                <option value="SQLITE">SQLite</option>
+                <option value="MONGODB">MongoDB</option>
+              </select>
               {['host', 'port', 'database', 'username', 'password'].map((field) => (
                 <input
                   key={field}
@@ -188,7 +293,7 @@ export default function LocalDb() {
                   </>
                 ) : (
                   <>
-                    <Link className="h-5 w-5" /> Connect
+                    <Link className="h-5 w-5" /> {editingId ? 'Update connection' : 'Connect and save'}
                   </>
                 )}
               </button>
@@ -221,6 +326,17 @@ export default function LocalDb() {
                   </button>
                 ))}
               </div>
+              {schema && (
+                <div className="mb-4 rounded-2xl bg-indigo-500/10 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                  <span className="font-semibold">{schema.databaseType}</span> schema loaded: {schema.tables?.length || 0} tables/collections
+                  {connectionId && <span className="ml-2 text-xs opacity-70">Connection #{connectionId}</span>}
+                </div>
+              )}
+              {schema?.tables?.length > 0 && (
+                <div className="mb-4 rounded-2xl overflow-hidden">
+                  <ERDiagram schema={schemaToDiagram(schema)} />
+                </div>
+              )}
 
               <label className="block text-xl font-semibold mb-2 text-slate-700 dark:text-slate-200">
                 Natural Language Query
@@ -312,6 +428,7 @@ export default function LocalDb() {
                   </div>
                 </motion.div>
               )}
+              {rows.length > 0 && <ResultVisualization rows={rows} />}
             </div>
           </div>
         )}

@@ -1,0 +1,5 @@
+package nl2sql.nl2sql.service;
+import org.springframework.stereotype.Service; import java.util.*;
+@Service public class RecommendationService {
+ public List<String> recommend(String sql, List<Map<String,Object>> rows) { List<String> result=new ArrayList<>(); String normalized=sql==null?"":sql.toLowerCase(Locale.ROOT); if(normalized.contains("select *")) result.add("Select only the columns required by the report instead of using SELECT *."); if(normalized.contains(" join ")&&!normalized.contains("where ")) result.add("This JOIN has no filter; verify that the result set is bounded and indexes support the join keys."); if(normalized.contains(" like '%")) result.add("A leading wildcard LIKE predicate can force a full scan; consider a search index or a prefix filter."); if(rows.size()>1000) result.add("The result contains more than 1,000 rows; add an appropriate filter or LIMIT for interactive analysis."); if(result.isEmpty()) result.add("No obvious rule-based issue was detected; review the execution plan for database-specific costs."); return result; }
+}

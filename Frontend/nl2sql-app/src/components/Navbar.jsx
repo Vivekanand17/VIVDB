@@ -1,12 +1,15 @@
 import { Moon, Sun } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth/AuthContext'
+import NotificationBell from './NotificationBell'
 
 export default function Navbar({ theme, setTheme }) {
   const toggleTheme = () => setTheme(theme === 'dark' ? 'light' : 'dark')
 
   const location = useLocation()
   const active = location.pathname
+  const { user, logout } = useAuth()
 
   const linkClass = (path) =>
     `hover:opacity-80 transition ${
@@ -27,9 +30,15 @@ export default function Navbar({ theme, setTheme }) {
             <Link to="/home" className={linkClass("/home")}>Home</Link>
             <Link to="/business" className={linkClass("/business")}>Business</Link>
             <Link to="/local" className={linkClass("/local")}>Local</Link>
+            <Link to="/projects" className={linkClass("/projects")}>Projects</Link>
+            <Link to="/history" className={linkClass("/history")}>History</Link>
+            <Link to="/chats" className={linkClass("/chats")}>Chats</Link>
+            <Link to="/analytics" className={linkClass("/analytics")}>Analytics</Link>
+            <Link to="/analyst" className={linkClass("/analyst")}>AI Analyst</Link>
             <Link to="/about" className={linkClass("/about")}>About</Link>
           </div>
 
+          {user && <NotificationBell />}
           <button
             aria-label="Toggle theme"
             onClick={toggleTheme}
@@ -37,6 +46,7 @@ export default function Navbar({ theme, setTheme }) {
           >
             {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </button>
+          {user && <button onClick={logout} className="ml-3 text-sm text-slate-600 dark:text-slate-300 hover:text-indigo-600">Logout</button>}
         </nav>
       </div>
     </motion.header>

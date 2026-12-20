@@ -1,0 +1,24 @@
+spring:
+  config:
+    activate:
+      on-profile: prod
+  datasource:
+    url: "${DB_URL}"
+    username: "${DB_USERNAME}"
+    password: "${DB_PASSWORD}"
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    enabled: true
+
+server:
+  forward-headers-strategy: framework
+
+app:
+  cors:
+    allowed-origins: "${APP_CORS_ALLOWED_ORIGINS}"
+  security:
+    jwt-secret: "${JWT_SECRET}"
+    credential-encryption-key: "${DB_CREDENTIAL_ENCRYPTION_KEY}"

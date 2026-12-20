@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import ERDiagram from "../components/ERDiagram";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { apiFetch } from "../api/client";
 
 // Lucide Icons
 import {
@@ -118,7 +119,7 @@ export default function BusinessModelPage() {
     setSqlScript("");
 
     try {
-      const res = await fetch("http://localhost:8080/api/business-model", {
+      const res = await apiFetch("/api/business-model", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ modelName: input }),
@@ -241,6 +242,12 @@ export default function BusinessModelPage() {
     pdf.save("BusinessModel.pdf");
   };
 
+  const handleExportER = async () => {
+    const image = await erDiagramRef.current?.exportToPng();
+    if (!image) return;
+    const link = document.createElement('a'); link.href = image; link.download = 'vivdb-er-diagram.png'; link.click();
+  };
+
   return (
     <div className="max-w-5xl mx-auto px-6 py-16">
       <motion.h1
@@ -320,6 +327,11 @@ export default function BusinessModelPage() {
             className="px-6 py-2 rounded-2xl bg-gradient-to-r from-violet-500 to-blue-500 text-white font-medium hover:scale-105"
           >
             Export PDF
+          </button>
+        )}
+        {parsedSchema && (
+          <button onClick={handleExportER} className="px-6 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-white font-medium hover:scale-105">
+            Export ER PNG
           </button>
         )}
       </div>

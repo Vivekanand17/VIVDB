@@ -1,5 +1,6 @@
 package nl2sql.nl2sql.controller;
 
+import jakarta.validation.Valid;
 import nl2sql.nl2sql.dto.BusinessModelRequest;
 import nl2sql.nl2sql.dto.BusinessModelResponse;
 import nl2sql.nl2sql.service.BusinessModelService;
@@ -17,7 +18,7 @@ public class BusinessModelController {
     }
 
     @PostMapping
-    public ResponseEntity<BusinessModelResponse> generateSchema(@RequestBody BusinessModelRequest request) {
+    public ResponseEntity<BusinessModelResponse> generateSchema(@Valid @RequestBody BusinessModelRequest request) {
         BusinessModelResponse response = businessModelService.generateSchema(request);
         return ResponseEntity.ok(response);
     }

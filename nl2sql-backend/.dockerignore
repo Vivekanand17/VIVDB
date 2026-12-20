@@ -1,0 +1,6 @@
+target
+.maven-home
+.env
+*.log
+.git
+.gitignore

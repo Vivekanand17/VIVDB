@@ -1,0 +1,72 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-vivdb}
+      MYSQL_USER: ${MYSQL_USER:-vivdb}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [vivdb]
+
+  backend:
+    build: ./nl2sql-backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-vivdb}?useSSL=true&requireSSL=false&serverTimezone=UTC
+      DB_USERNAME: ${MYSQL_USER:-vivdb}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      DB_CREDENTIAL_ENCRYPTION_KEY: ${DB_CREDENTIAL_ENCRYPTION_KEY:?DB_CREDENTIAL_ENCRYPTION_KEY is required}
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:?APP_CORS_ALLOWED_ORIGINS is required}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    expose: ["8080"]
+    networks: [vivdb]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/translate/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./Frontend/nl2sql-app
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    networks: [vivdb]
+
+  redis:
+    image: redis:7-alpine
+    profiles: [redis]
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [vivdb]
+
+volumes:
+  mysql-data:
+  redis-data:
+
+networks:
+  vivdb:
+    driver: bridge

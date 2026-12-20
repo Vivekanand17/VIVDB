@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { ClipboardCopy, Check, PlayCircle } from 'lucide-react'
+import { apiFetch } from '../api/client'
 
 export default function Converter() {
   const [input, setInput] = useState('')
@@ -22,7 +23,7 @@ const convert = async () => {
   setOptimization(null); // reset optimization block
 
   try {
-    const res = await fetch("http://localhost:8080/api/translate", {
+    const res = await apiFetch("/api/translate", {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

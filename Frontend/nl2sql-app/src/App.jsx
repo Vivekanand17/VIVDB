@@ -10,6 +10,14 @@ import BusinessModelPage from './components/BusinessModelPage'
 import LocalDb from './components/LocalDb'
 import About from './components/About'
 import FloatingBackground from './components/FloatingBackground'
+import AuthPage from './auth/AuthPage'
+import ProtectedRoute from './auth/ProtectedRoute'
+import { AuthProvider } from './auth/AuthContext'
+import QueryHistoryPage from './components/AdvancedQueryHistoryPage'
+import ChatHistoryPage from './components/ChatHistoryPage'
+import ProjectsPage from './components/ProjectsPage'
+import AnalyticsDashboard from './components/AnalyticsDashboardV2'
+import AnalystPage from './components/AdvancedAnalystPage'
 
 
 function AppContent() {
@@ -36,13 +44,19 @@ function AppContent() {
             element={
               <>
                 <FloatingBackground variant="home" />
-                <Converter />
+                <ProtectedRoute><Converter /></ProtectedRoute>
                 <Features />
               </>
             }
           />
-          <Route path="/business" element={<><FloatingBackground variant="business" /><BusinessModelPage /></>} />
-          <Route path="/local" element={<><FloatingBackground variant="local" /><LocalDb /></>} />
+          <Route path="/auth" element={<AuthPage />} />
+          <Route path="/business" element={<ProtectedRoute><FloatingBackground variant="business" /><BusinessModelPage /></ProtectedRoute>} />
+          <Route path="/local" element={<ProtectedRoute><FloatingBackground variant="local" /><LocalDb /></ProtectedRoute>} />
+          <Route path="/history" element={<ProtectedRoute><QueryHistoryPage /></ProtectedRoute>} />
+          <Route path="/chats" element={<ProtectedRoute><ChatHistoryPage /></ProtectedRoute>} />
+          <Route path="/projects" element={<ProtectedRoute><ProjectsPage /></ProtectedRoute>} />
+          <Route path="/analytics" element={<ProtectedRoute><AnalyticsDashboard /></ProtectedRoute>} />
+          <Route path="/analyst" element={<ProtectedRoute><AnalystPage /></ProtectedRoute>} />
           <Route path="/about" element={<About/>} />
         </Routes>
       </main>
@@ -55,7 +69,7 @@ function AppContent() {
 export default function App() {
   return (
     <Router>
-      <AppContent />
+      <AuthProvider><AppContent /></AuthProvider>
     </Router>
   )
 }

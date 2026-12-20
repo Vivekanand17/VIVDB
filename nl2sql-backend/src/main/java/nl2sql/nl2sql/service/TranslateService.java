@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import nl2sql.nl2sql.dto.Dialect;
 import nl2sql.nl2sql.dto.TranslateRequest;
 import nl2sql.nl2sql.dto.TranslateResponse;
+import nl2sql.nl2sql.model.AppUser;
+import nl2sql.nl2sql.connector.ConnectionSpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -27,13 +29,19 @@ public class TranslateService {
     private String groqModel;
 
     private final SchemaService schemaService;
+    private final ConnectionService connectionService;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public TranslateService(SchemaService schemaService) {
+    public TranslateService(SchemaService schemaService, ConnectionService connectionService) {
         this.schemaService = schemaService;
+        this.connectionService = connectionService;
     }
 
     public TranslateResponse translate(TranslateRequest request) {
+        return translate(request, null);
+    }
+
+    public TranslateResponse translate(TranslateRequest request, AppUser user) {
         RestTemplate restTemplate = new RestTemplate();
         long start = System.currentTimeMillis();
 
@@ -43,11 +51,27 @@ public class TranslateService {
         String queryType = request.queryType() != null ? request.queryType().toUpperCase() : "SELECT";
 
         // 🔹 Fetch DB schema
-        String jdbcUrl = schemaService.toJdbcUrl(request.host(), request.port(), request.database());
-        String schemaSummary = schemaService.fetchSchemaSummary(jdbcUrl, request.username(), request.password(), 50, 50);
+        String schemaSummary;
+        try {
+            if (request.connectionId() != null) {
+                if (user == null) throw new IllegalArgumentException("An authenticated saved connection is required.");
+                ConnectionSpec saved = connectionService.spec(user, request.connectionId());
+                dialectName = saved.type().name();
+                schemaSummary = connectionService.schemaSummary(user, request.connectionId());
+            } else {
+                String jdbcUrl = schemaService.toJdbcUrl(request.host(), request.port(), request.database());
+                schemaSummary = schemaService.fetchSchemaSummary(jdbcUrl, request.username(), request.password(), 50, 50);
+            }
+        } catch (Exception e) {
+            return new TranslateResponse("", dialectName, groqModel, System.currentTimeMillis() - start,
+                    "Unable to load database schema: " + safeMessage(e), "", null, null, null, null, null);
+        }
 
         // 🔹 Build prompt (same logic as before)
         String prompt;
+        String databaseInstructions = "MONGODB".equalsIgnoreCase(dialectName)
+                ? "For MongoDB, return a read-only SQL-like SELECT using collection names, optional equality WHERE, and optional LIMIT."
+                : "Use the target database's SQL dialect.";
         if (request.optimize()) {
             prompt = """
                 You are a SQL optimization engine.
@@ -64,7 +88,8 @@ public class TranslateService {
                 """.formatted(text);
         } else {
             prompt = String.format("""
-                You are an expert at generating correct %s SQL queries for MySQL.
+                You are an expert at generating correct %s queries for the target database.
+                %s
                 Below is the **actual schema** of the target database.
                 
                 === SCHEMA START ===
@@ -78,7 +103,7 @@ public class TranslateService {
                 }
                 
                 User intent: %s
-                """, queryType, schemaSummary, text);
+                """, queryType, databaseInstructions, schemaSummary, text);
         }
 
         // 🔹 Build Groq request body
@@ -189,5 +214,10 @@ public class TranslateService {
                 root.path("complexity").asText("Unknown"),
                 root.path("cost").asText("Unknown")
         );
+    }
+
+    private String safeMessage(Exception e) {
+        String message = e.getMessage() == null ? "Database operation failed" : e.getMessage();
+        return message.length() > 500 ? message.substring(0, 500) : message;
     }
 }

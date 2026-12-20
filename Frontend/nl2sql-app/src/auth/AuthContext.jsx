@@ -1,0 +1,46 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import { apiFetch, setAccessToken } from '../api/client';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadUser = async () => {
+    try {
+      const response = await apiFetch('/api/auth/me');
+      if (response.ok) setUser(await response.json());
+      else setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { loadUser(); }, []);
+
+  const authenticate = async (path, payload) => {
+    const response = await apiFetch(path, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }, false);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || 'Authentication failed');
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+  };
+
+  const logout = async () => {
+    await apiFetch('/api/auth/logout', { method: 'POST' }, false).catch(() => {});
+    setAccessToken(null);
+    setUser(null);
+  };
+
+  return (
+    <AuthContext.Provider value={{ user, loading, login: (p) => authenticate('/api/auth/login', p), register: (p) => authenticate('/api/auth/register', p), logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() { return useContext(AuthContext); }

@@ -2,12 +2,17 @@ package nl2sql.nl2sql.controller;
 
 import nl2sql.nl2sql.dto.*;
 import nl2sql.nl2sql.service.*;
+import nl2sql.nl2sql.model.DatabaseType;
+import nl2sql.nl2sql.model.AppUser;
+import nl2sql.nl2sql.security.AppUserDetails;
+import org.springframework.security.core.Authentication;
 import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "*") // enable frontend requests
 public class ApiController {
 
     @Autowired
@@ -21,9 +26,9 @@ public class ApiController {
 
     // ✅ 1. Test connection
     @PostMapping("/connect")
-    public ApiResponse connect(@RequestBody DatabaseConnectionRequest req) {
+    public ApiResponse connect(@Valid @RequestBody DatabaseConnectionRequest req) {
         boolean ok = dbConnectionService.testConnection(
-                req.host(), req.port(), req.database(), req.username(), req.password()
+                DatabaseType.from(req.dbType()), req.host(), req.port(), req.database(), req.username(), req.password()
         );
         return new ApiResponse(ok, ok ? "Connected successfully" : "Connection failed", null, null);
     }
@@ -36,7 +41,9 @@ public class ApiController {
 
     // ✅ 3. Execute SQL on database
     @PostMapping("/execute")
-    public ExecuteResponse execute(@RequestBody ExecuteRequest req) {
-        return executeService.executeQuery(req);
+    @PreAuthorize("hasAnyRole('ADMIN','ANALYST')")
+    public ExecuteResponse execute(@Valid @RequestBody ExecuteRequest req, Authentication authentication) {
+        AppUser user = authentication != null && authentication.getPrincipal() instanceof AppUserDetails details ? details.getUser() : null;
+        return executeService.executeQuery(req, user);
     }
 }
