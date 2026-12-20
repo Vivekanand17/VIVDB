@@ -1,0 +1,89 @@
+
+@import 'reactflow/dist/style.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Grayscale HSL Palette ─── */
+:root {
+  --glass-bg-light: 255 255 255 / 0.7;
+  --glass-bg-dark: 2 6 23 / 0.6;
+
+  --hue: 0;
+  --sat: 0%;
+}
+
+/* ─── smooth scrolling & antialias ─── */
+html { scroll-behavior: smooth; }
+body { font-feature-settings: "liga" 1, "kern" 1; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+
+/* ─── gradient text helper (kept for existing components) ─── */
+.grad-text {
+  background-image: linear-gradient(90deg, #3b82f6, #6366f1, #8b5cf6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ─── glass panel (kept for existing components) ─── */
+.glass {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  background-color: rgba(var(--glass-bg-light));
+}
+.dark .glass {
+  background-color: rgba(var(--glass-bg-dark));
+}
+
+/* ================================================
+   VIVDB Hero – Liquid Glass Tiers
+   ================================================ */
+
+/* Tier 1 – Subtle (used for pills, cards, lighter surfaces) */
+.liquid-glass {
+  background: hsla(0, 0%, 100%, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid hsla(0, 0%, 100%, 0.06);
+  box-shadow:
+    0 4px 24px -8px hsla(0, 0%, 0%, 0.12),
+    inset 0 1px 0 hsla(0, 0%, 100%, 0.06);
+}
+
+/* Tier 2 – Strong (used for CTA, prominent UI) */
+.liquid-glass-strong {
+  background: hsla(0, 0%, 100%, 0.12);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid hsla(0, 0%, 100%, 0.08);
+  box-shadow:
+    0 8px 32px -12px hsla(0, 0%, 0%, 0.2),
+    inset 0 1px 0 hsla(0, 0%, 100%, 0.08);
+}
+
+/* ─── Floating Background Keyframes ─── */
+@keyframes floatLayer0 {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(4px, -3px); }
+  50% { transform: translate(-3px, 5px); }
+  75% { transform: translate(3px, -2px); }
+}
+
+@keyframes floatLayer1 {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-5px, 6px); }
+  50% { transform: translate(4px, -4px); }
+  75% { transform: translate(-3px, 5px); }
+}
+
+@keyframes floatLayer2 {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(6px, -5px); }
+  50% { transform: translate(-4px, 6px); }
+  75% { transform: translate(5px, -3px); }
+}
+
+@keyframes particleFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.15; }
+  50% { transform: translate(8px, -6px) scale(1.1); opacity: 0.35; }
+}
