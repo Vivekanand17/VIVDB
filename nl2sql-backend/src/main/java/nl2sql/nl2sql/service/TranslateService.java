@@ -23,6 +23,9 @@ public class TranslateService {
     @Value("${groq.api.key}")
     private String groqApiKey;
 
+    @Value("${groq.model:openai/gpt-oss-120b}")
+    private String groqModel;
+
     private final SchemaService schemaService;
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -80,7 +83,7 @@ public class TranslateService {
 
         // 🔹 Build Groq request body
         Map<String, Object> body = new HashMap<>();
-        body.put("model", "groq/compound");
+        body.put("model", groqModel);
 
 
 
@@ -104,7 +107,7 @@ public class TranslateService {
             return new TranslateResponse(
                     "Groq API call failed: " + e.getMessage(),
                     dialectName,
-                    "llama-3.1-70b-versatile",
+                    groqModel,
                     System.currentTimeMillis() - start,
                     "Request failed",
                     null, null, null, null, null, null
@@ -120,7 +123,7 @@ public class TranslateService {
             return new TranslateResponse(
                     "Groq response error: " + e.getMessage(),
                     dialectName,
-                    "llama-3.1-70b-versatile",
+                    groqModel,
                     System.currentTimeMillis() - start,
                     "Invalid response format",
                     null, null, null, null, null, null
@@ -137,7 +140,7 @@ public class TranslateService {
             return new TranslateResponse(
                     "JSON Parse Error: " + e.getMessage() + "\nRAW: " + rawJson,
                     dialectName,
-                    "llama-3.1-70b-versatile",
+                    groqModel,
                     System.currentTimeMillis() - start,
                     "Failed to parse model output",
                     null, null, null, null, null, null
@@ -151,7 +154,7 @@ public class TranslateService {
             return new TranslateResponse(
                     root.path("sql").asText(""),
                     dialectName,
-                    "llama-3.1-70b-versatile",
+                    groqModel,
                     latency,
                     null,
                     root.path("explanation").asText(""),

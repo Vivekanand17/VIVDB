@@ -127,6 +127,7 @@ export default function BusinessModelPage() {
       if (!res.ok) throw new Error(`Server error: ${res.status}`);
 
       const data = await res.json();
+      if (data.error) throw new Error(data.error);
 
       // ✅ Save SQL Script
       setSqlScript(data.sqlScript || "");
@@ -142,6 +143,10 @@ export default function BusinessModelPage() {
       parsed.entities = parsed.entities || [];
       parsed.relationships = parsed.relationships || [];
       parsed.description = parsed.description || "No description provided.";
+
+      if (parsed.entities.length === 0) {
+        throw new Error("The model returned no entities. Please try a more specific business description.");
+      }
 
       parsed.relationships = parsed.relationships.map((rel, i) => ({
         from: rel.from_entity || `Entity${i}`,
@@ -165,7 +170,7 @@ export default function BusinessModelPage() {
       setParsedSchema(parsed);
     } catch (err) {
       console.error("❌ Error:", err);
-      setError("Failed to fetch or parse schema.");
+      setError(err.message || "Failed to fetch or parse schema.");
     }
 
     setLoading(false);

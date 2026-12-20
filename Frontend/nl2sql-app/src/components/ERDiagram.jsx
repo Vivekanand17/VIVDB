@@ -41,7 +41,7 @@ const ERDiagram = forwardRef(({ schema }, ref) => {
   const nodeIdMap = useMemo(() => {
     const map = {};
     entities.forEach((entity, idx) => {
-      map[entity.name.trim()] = `entity-${idx}`;
+       map[entity.name.trim().toLowerCase()] = `entity-${idx}`;
     });
     return map;
   }, [entities]);
@@ -50,7 +50,7 @@ const ERDiagram = forwardRef(({ schema }, ref) => {
   const nodes = useMemo(
     () =>
       entities.map((entity, idx) => {
-        const id = nodeIdMap[entity.name.trim()];
+        const id = nodeIdMap[entity.name.trim().toLowerCase()];
         return {
           id,
           data: { label: renderNodeLabel(entity) },
@@ -74,15 +74,15 @@ const ERDiagram = forwardRef(({ schema }, ref) => {
     () =>
       relationships
         .map((rel, idx) => {
-          const source = nodeIdMap[(rel.from || "").trim()];
-          const target = nodeIdMap[(rel.to || "").trim()];
+          const source = nodeIdMap[(rel.from || "").trim().toLowerCase()];
+          const target = nodeIdMap[(rel.to || "").trim().toLowerCase()];
           if (!source || !target) return null;
           return {
             id: `edge-${idx}`,
             source,
             target,
             label: rel.type || "",
-            animated: true,
+            animated: false,
             style: { stroke: "#264653", strokeWidth: 2 },
             labelStyle: { fontSize: 12, fill: "#000", fontWeight: "bold" },
             markerEnd: { type: "arrowclosed", color: "#264653" },
@@ -111,7 +111,13 @@ const ERDiagram = forwardRef(({ schema }, ref) => {
       style={{ height: 600, border: "1px solid #ccc", borderRadius: 12 }}
     >
       <ReactFlowProvider>
-        <ReactFlow nodes={nodes} edges={edges} fitView>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          fitView
+          fitViewOptions={{ padding: 0.2, duration: 0 }}
+          nodesConnectable={false}
+        >
           <MiniMap nodeStrokeColor={() => "#2a9d8f"} nodeColor={() => "#f1faee"} />
           <Controls />
           <Background color="#eee" gap={16} />
