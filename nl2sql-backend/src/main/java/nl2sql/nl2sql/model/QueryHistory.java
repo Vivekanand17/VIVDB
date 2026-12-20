@@ -10,7 +10,7 @@ public class QueryHistory {
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "project_id") private Project project;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "connection_id") private DatabaseConnection connection;
     @Column(name = "natural_language_prompt", length = 2000) private String naturalLanguagePrompt;
-    @Lob @Column(name = "generated_sql", nullable = false) private String generatedSql;
+    @Column(name = "generated_sql", nullable = false, columnDefinition = "TEXT") private String generatedSql;
     @Column(name = "execution_status", nullable = false, length = 24) private String executionStatus;
     @Column(name = "execution_duration_ms", nullable = false) private long executionDurationMs;
     @Column(name = "row_count", nullable = false) private int rowCount;
