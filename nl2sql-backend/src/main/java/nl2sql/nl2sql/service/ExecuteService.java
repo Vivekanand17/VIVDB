@@ -5,6 +5,8 @@ import nl2sql.nl2sql.dto.ExecuteResponse;
 import nl2sql.nl2sql.model.DatabaseType;
 import nl2sql.nl2sql.model.AppUser;
 import nl2sql.nl2sql.connector.ConnectionSpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -13,6 +15,8 @@ import java.util.*;
 
 @Service
 public class ExecuteService {
+
+    private static final Logger log = LoggerFactory.getLogger(ExecuteService.class);
 
     @Autowired
     private DatabaseService dbConnectionService;
@@ -31,18 +35,23 @@ public class ExecuteService {
         long started = System.currentTimeMillis();
         if (req.connectionId() != null) {
             if (user == null) return new ExecuteResponse(false, "An authenticated saved connection is required.", List.of());
+            List<Map<String, Object>> result = List.of();
+            boolean ok = false;
+            String outcome;
             try {
                 String sql = req.sql().trim();
-                if (!sql.toLowerCase().startsWith("select")) return new ExecuteResponse(false, "Saved connections allow read-only SELECT queries in this mode.", List.of());
-                List<Map<String, Object>> result = connectionService.execute(user, req.connectionId(), sql);
-                if (user != null) queryHistoryService.save(user, req.connectionId(), req.naturalLanguagePrompt(), sql, "SUCCESS", System.currentTimeMillis() - started, result.size());
-                activityLogService.record(user, "QUERY_EXECUTED", "SUCCESS", null);
-                return new ExecuteResponse(true, "Query executed successfully.", result);
+                if (sql.toLowerCase().startsWith("select")) {
+                    result = connectionService.execute(user, req.connectionId(), sql);
+                    ok = true;
+                    outcome = "Query executed successfully.";
+                } else {
+                    outcome = "Saved connections allow read-only SELECT queries in this mode.";
+                }
             } catch (Exception e) {
-                if (user != null) queryHistoryService.save(user, req.connectionId(), req.naturalLanguagePrompt(), req.sql(), "FAILED", System.currentTimeMillis() - started, 0);
-                activityLogService.record(user, "QUERY_EXECUTED", "FAILED", null);
-                return new ExecuteResponse(false, safeMessage(e), List.of());
+                outcome = safeMessage(e);
             }
+            recordExecution(user, req, ok, started, result.size());
+            return new ExecuteResponse(ok, outcome, result);
         }
         List<Map<String, Object>> rows = new ArrayList<>();
         boolean success = false;
@@ -104,9 +113,23 @@ public class ExecuteService {
             message = "Error: " + e.getMessage();
         }
 
-        if (user != null) queryHistoryService.save(user, req.connectionId(), req.naturalLanguagePrompt(), req.sql(), success ? "SUCCESS" : "FAILED", System.currentTimeMillis() - started, rows.size());
-        activityLogService.record(user, "QUERY_EXECUTED", success ? "SUCCESS" : "FAILED", null);
+        recordExecution(user, req, success, started, rows.size());
         return new ExecuteResponse(success, message, rows);
+    }
+
+    /** Records every attempt exactly once. The query has already run, so a logging failure must not hide its result. */
+    private void recordExecution(AppUser user, ExecuteRequest req, boolean success, long started, int rowCount) {
+        String status = success ? "SUCCESS" : "FAILED";
+        try {
+            if (user != null) queryHistoryService.save(user, req.connectionId(), req.naturalLanguagePrompt(), req.sql(), status, System.currentTimeMillis() - started, rowCount);
+        } catch (RuntimeException e) {
+            log.error("Could not save query history", e);
+        }
+        try {
+            activityLogService.record(user, "QUERY_EXECUTED", status, null);
+        } catch (RuntimeException e) {
+            log.error("Could not record query activity", e);
+        }
     }
 
     private String safeMessage(Exception e) {

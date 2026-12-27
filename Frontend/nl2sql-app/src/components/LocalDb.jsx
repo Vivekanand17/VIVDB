@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ClipboardCopy, Check, PlayCircle, Link, Database, XCircle, CheckCircle } from 'lucide-react'
 import { apiFetch } from '../api/client'
+import { usePageState } from '../state/pageState'
 import ERDiagram from './ERDiagram'
 import ResultVisualization from './AdvancedResultVisualization'
 
@@ -24,27 +25,23 @@ const schemaToDiagram = (schema) => ({
 
 const dialectFor = (dbType) => dbType === 'POSTGRESQL' ? 'POSTGRES' : dbType === 'SQLITE' ? 'SQLITE' : 'MYSQL'
 
+const emptyDbForm = { dbType: 'MYSQL', host: 'localhost', port: '3306', database: '', username: '', password: '' }
+const withoutPassword = (form) => ({ ...form, password: '' })
+
 export default function LocalDb() {
-  const [stage, setStage] = useState('connect')
-  const [dbForm, setDbForm] = useState({
-    dbType: 'MYSQL',
-    host: 'localhost',
-    port: '3306',
-    database: '',
-    username: '',
-    password: ''
-  })
-  const [loading, setLoading] = useState(false)
-  const [nlQuery, setNlQuery] = useState('')
-  const [sql, setSql] = useState('')
-  const [rows, setRows] = useState([])
+  const [stage, setStage] = usePageState('local.stage', 'connect')
+  const [dbForm, setDbForm] = usePageState('local.dbForm', emptyDbForm, { toStorage: withoutPassword })
+  const [loading, setLoading] = usePageState('local.loading', false, { store: false })
+  const [nlQuery, setNlQuery] = usePageState('local.nlQuery', '')
+  const [sql, setSql] = usePageState('local.sql', '')
+  const [rows, setRows] = usePageState('local.rows', [])
   const [copied, setCopied] = useState(false)
   const [toast, setToast] = useState(null)
-  const [selectedType, setSelectedType] = useState('select') // ✅ query type
-  const [connectionId, setConnectionId] = useState(null)
-  const [schema, setSchema] = useState(null)
+  const [selectedType, setSelectedType] = usePageState('local.selectedType', 'select') // ✅ query type
+  const [connectionId, setConnectionId] = usePageState('local.connectionId', null)
+  const [schema, setSchema] = usePageState('local.schema', null)
   const [connections, setConnections] = useState([])
-  const [editingId, setEditingId] = useState(null)
+  const [editingId, setEditingId] = usePageState('local.editingId', null)
 
   const showToast = (type, message) => {
     setToast({ type, message })
@@ -67,6 +64,20 @@ export default function LocalDb() {
     const res = await apiFetch(`/api/connections/${connection.id}/schema`)
     if (res.ok) setSchema(await res.json())
     setStage('query')
+  }
+
+  const newConnection = () => {
+    setDbForm(emptyDbForm)
+    setConnectionId(null)
+    setEditingId(null)
+    setSchema(null)
+    setStage('connect')
+  }
+
+  const clearQuery = () => {
+    setNlQuery('')
+    setSql('')
+    setRows([])
   }
 
   const editConnection = (connection) => {
@@ -146,13 +157,15 @@ export default function LocalDb() {
 
       const translateData = await translateRes.json()
       const sqlQuery = translateData.sql
-      if (!sqlQuery) {
-        showToast('error', 'Failed to generate SQL query!')
+      // On failure the API puts an error message in `sql` and sets `warning`; don't run that as a query.
+      if (!sqlQuery || translateData.warning) {
+        showToast('error', translateData.warning || translateData.message || 'Failed to generate SQL query!')
         setLoading(false)
         return
       }
 
       setSql(sqlQuery)
+      setRows([])
 
       // ✅ FIXED: include queryType in execute call
       const execRes = await apiFetch('/api/execute', {
@@ -225,6 +238,7 @@ export default function LocalDb() {
         {connections.length > 0 && (
           <div className="fixed right-4 top-24 z-40 w-72 glass rounded-2xl border border-white/30 shadow-glass p-4">
             <h3 className="font-semibold text-slate-700 dark:text-slate-200 mb-2">Saved connections</h3>
+            <button onClick={newConnection} disabled={loading} className="mb-2 text-sm text-indigo-600 disabled:opacity-50">+ New connection</button>
             <div className="space-y-2 max-h-64 overflow-auto">
               {connections.map((connection) => (
                 <div key={connection.id} className="rounded-xl bg-white/40 dark:bg-slate-900/40 p-2">
@@ -349,7 +363,7 @@ export default function LocalDb() {
                 className="w-full resize-none rounded-2xl border border-slate-200/60 dark:border-slate-700/60
                   bg-white/70 dark:bg-slate-900/50 p-4 outline-none focus:ring-2 focus:ring-indigo-400"
               />
-              <div className="flex justify-center mt-4">
+              <div className="flex justify-center gap-3 mt-4">
                 <button
                   onClick={convertAndExecute}
                   disabled={loading}
@@ -366,6 +380,14 @@ export default function LocalDb() {
                       <PlayCircle className="h-5 w-5" /> Convert & Execute
                     </>
                   )}
+                </button>
+                <button
+                  onClick={clearQuery}
+                  disabled={loading || !(nlQuery || sql || rows.length)}
+                  className="rounded-3xl px-5 py-3 font-semibold border border-slate-300 dark:border-slate-600
+                    text-slate-700 dark:text-slate-200 disabled:opacity-50"
+                >
+                  Clear
                 </button>
               </div>
             </motion.div>
