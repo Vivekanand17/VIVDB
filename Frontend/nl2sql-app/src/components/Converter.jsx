@@ -2,16 +2,24 @@ import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { ClipboardCopy, Check, PlayCircle } from 'lucide-react'
 import { apiFetch } from '../api/client'
+import { usePageState } from '../state/pageState'
 
 export default function Converter() {
-  const [input, setInput] = useState('')
-  const [sql, setSql] = useState('')
-  const [explanation, setExplanation] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [input, setInput] = usePageState('home.input', '')
+  const [sql, setSql] = usePageState('home.sql', '')
+  const [explanation, setExplanation] = usePageState('home.explanation', '')
+  const [loading, setLoading] = usePageState('home.loading', false, { store: false })
   const [copied, setCopied] = useState(false)
-  const [dialect, setDialect] = useState('POSTGRES')
-  const [optimize, setOptimize] = useState(false);
-const [optimization, setOptimization] = useState(null);
+  const [dialect, setDialect] = usePageState('home.dialect', 'POSTGRES')
+  const [optimize, setOptimize] = usePageState('home.optimize', false);
+const [optimization, setOptimization] = usePageState('home.optimization', null);
+
+  const clearQuery = () => {
+    setInput('')
+    setSql('')
+    setExplanation('')
+    setOptimization(null)
+  }
 
 const convert = async () => {
   if (!input.trim()) return;
@@ -130,7 +138,7 @@ const convert = async () => {
 </div>
 
           {/* Convert Button */}
-          <div className="flex justify-center">
+          <div className="flex justify-center gap-3">
             <button
               onClick={convert}
               disabled={loading}
@@ -147,6 +155,14 @@ const convert = async () => {
                   <PlayCircle className="h-5 w-5" /> Convert
                 </>
               )}
+            </button>
+            <button
+              onClick={clearQuery}
+              disabled={loading || !(input || sql || explanation || optimization)}
+              className="mt-4 rounded-3xl px-5 py-3 font-semibold border border-slate-300 dark:border-slate-600
+                         text-slate-700 dark:text-slate-200 disabled:opacity-50"
+            >
+              Clear
             </button>
           </div>
         </motion.div>

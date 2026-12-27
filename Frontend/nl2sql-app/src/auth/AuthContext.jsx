@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { apiFetch, setAccessToken } from '../api/client';
+import { bindPageState, clearAllPageState } from '../state/pageState';
 
 const AuthContext = createContext(null);
 
@@ -10,7 +11,11 @@ export function AuthProvider({ children }) {
   const loadUser = async () => {
     try {
       const response = await apiFetch('/api/auth/me');
-      if (response.ok) setUser(await response.json());
+      if (response.ok) {
+        const current = await response.json();
+        bindPageState(current.id);
+        setUser(current);
+      }
       else setUser(null);
     } finally {
       setLoading(false);
@@ -32,12 +37,14 @@ export function AuthProvider({ children }) {
           : `The API returned an unexpected ${response.status} response.` };
     if (!response.ok) throw new Error(data.message || 'Authentication failed');
     setAccessToken(data.accessToken);
+    bindPageState(data.user.id);
     setUser(data.user);
   };
 
   const logout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }, false).catch(() => {});
     setAccessToken(null);
+    clearAllPageState();
     setUser(null);
   };
 
